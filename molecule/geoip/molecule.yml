@@ -25,6 +25,7 @@ driver:
     ssh_user: ${LAB_SSH_USER:-labadmin}
     ssh_identity_file: ${LAB_SSH_KEY:-/root/.ssh/id_ed25519}
     full: ${LAB_FULL:-true}
+    storage: ${LAB_STORAGE:-galactica-fast}
     pool: ${LAB_POOL:-testlab}
     timeout: ${LAB_TIMEOUT:-300}
 
