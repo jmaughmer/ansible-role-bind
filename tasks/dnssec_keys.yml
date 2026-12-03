@@ -12,7 +12,7 @@
 
 - name: Manage DNSSEC keys per signed master zone
   ansible.builtin.include_tasks: dnssec_keys_per_zone.yml
-  loop: "{{ bind_zones }}"
+  loop: "{{ bind_effective_zones }}"
   loop_control:
     loop_var: bind_dnssec_zone
     label: "{{ bind_dnssec_zone.name }}"

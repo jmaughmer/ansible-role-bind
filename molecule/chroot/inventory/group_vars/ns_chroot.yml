@@ -5,6 +5,13 @@
 bind_dns_role: authoritative
 bind_chroot_enabled: true                   # prepare.yml overrides this to false
 bind_chroot_extra_paths: [/srv/named-extra]  # created by prepare.yml
+# GeoIP with a directory outside RHEL's default /usr/share/GeoIP (which is
+# already in RHEL's own /etc/named-chroot.files list): the role must create
+# this directory before chroot.yml stats bind_chroot_paths, so switching on
+# chroot creates /var/named/chroot/opt/geoip as a mount target for it.
+# prepare.yml drops MaxMind's test database in it so named has a real one.
+bind_geoip_enabled: true
+bind_geoip_directory: /opt/geoip
 bind_acls:
   trusted: [127.0.0.1, "::1"]
   transfer_hosts: []

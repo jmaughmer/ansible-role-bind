@@ -8,7 +8,7 @@ dnssec-policy "{{ policy_name }}" {
     keys {
 {# policy['keys'], not policy.keys — dict.keys is a real Python method, so dot access shadows the field #}
 {% for key in policy['keys'] %}
-        {{ key.role }} lifetime {{ key.lifetime }} algorithm {{ key.algorithm }}{% if key.key_size is defined %} {{ key.key_size }}{% endif %};
+        {{ key.role }} lifetime {{ key.lifetime }} algorithm {{ key.algorithm }}{% if key.key_size is defined and key.key_size is not none and (key.key_size | string | length > 0) %} {{ key.key_size }}{% endif %};
 {% endfor %}
     };
 {% if policy.dnskey_ttl is defined %}

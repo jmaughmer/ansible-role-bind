@@ -11,20 +11,24 @@
     name: "{{ bind_packages }}"
     state: present
     allowerasing: "{{ ansible_facts['distribution_major_version'] | int == 8 }}"
+  # A package swap (e.g. RHEL 8 bind 9.11 -> bind9.16) must restart named:
+  # the running binary is the old one until then, and a reload would feed
+  # the new config (dnssec-policy etc.) to the old 9.11 binary.
+  notify: restart named
 
 - name: Install policycoreutils-python-utils for SELinux management
   ansible.builtin.dnf:
     name: policycoreutils-python-utils
     state: present
-  when: bind_manage_selinux
+  when: bind_manage_selinux | bool
 
 - name: Install geoipupdate
   ansible.builtin.dnf:
     name: geoipupdate
     state: present
   when:
-    - bind_geoip_enabled
-    - bind_geoipupdate_install
+    - bind_geoip_enabled | bool
+    - bind_geoipupdate_install | bool
 
 - name: Install DNSSEC key management utilities
   # dnssec-dsfromkey (used by tasks/dnssec_keys.yml to derive DS records)
@@ -33,7 +37,7 @@
     name: "{{ 'bind9.16-dnssec-utils' if bind_use_bind9_16 else 'bind-dnssec-utils' }}"
     state: present
     allowerasing: "{{ ansible_facts['distribution_major_version'] | int == 8 }}"
-  when: bind_dnssec_enable_signing
+  when: bind_dnssec_enable_signing | bool
 
 - name: Generate the rndc key named.conf includes
   # named.conf includes /etc/rndc.key, but RHEL only generates it when

@@ -12,7 +12,7 @@ logging {
         print-severity yes;
         print-category yes;
         severity {{ bind_log_severity }};
-{% if bind_log_buffered %}
+{% if bind_log_buffered | bool %}
         buffered yes;
 {% endif %}
     };

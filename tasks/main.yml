@@ -2,7 +2,7 @@
 - name: Detect the installed BIND flavor
   ansible.builtin.import_tasks: detect.yml
 
-- name: Load per-zone files from bind_zones_vars_dir into bind_zones
+- name: Load per-zone files from bind_zones_vars_dir
   ansible.builtin.import_tasks: load_zones.yml
 
 - name: Assert configuration is internally consistent
@@ -14,16 +14,20 @@
 - name: Create BIND directories
   ansible.builtin.import_tasks: directories.yml
 
-- name: Configure chroot environment
-  ansible.builtin.import_tasks: chroot.yml
-
+# geoip.yml and dnssec.yml run before chroot.yml on purpose: they create
+# host directories (bind_geoip_directory, bind_dnssec_keys_dir) that
+# bind_chroot_paths may list, and chroot.yml only creates mount points for
+# paths that already exist on the host.
 - name: Configure GeoIP2 database updates
   ansible.builtin.import_tasks: geoip.yml
-  when: bind_geoip_enabled
+  when: bind_geoip_enabled | bool
 
 - name: Prepare DNSSEC key storage
   ansible.builtin.import_tasks: dnssec.yml
-  when: bind_dnssec_enable_signing
+  when: bind_dnssec_enable_signing | bool
+
+- name: Configure chroot environment
+  ansible.builtin.import_tasks: chroot.yml
 
 - name: Render named configuration
   ansible.builtin.import_tasks: configure.yml
@@ -33,11 +37,11 @@
 
 - name: Apply SELinux policy
   ansible.builtin.import_tasks: selinux.yml
-  when: bind_manage_selinux
+  when: bind_manage_selinux | bool
 
 - name: Open firewalld ports
   ansible.builtin.import_tasks: firewalld.yml
-  when: bind_manage_firewalld
+  when: bind_manage_firewalld | bool
 
 - name: Validate and start named
   ansible.builtin.import_tasks: service.yml
@@ -54,5 +58,5 @@
 
 - name: Report DNSSEC key status and DS records
   ansible.builtin.import_tasks: dnssec_keys.yml
-  when: bind_dnssec_enable_signing and bind_dnssec_manage_keys
+  when: bind_dnssec_enable_signing | bool and bind_dnssec_manage_keys | bool
   tags: [dnssec_keys]

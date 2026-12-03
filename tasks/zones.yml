@@ -1,7 +1,7 @@
 ---
 - name: Determine master zones whose zone file this role renders
   ansible.builtin.set_fact:
-    bind_managed_master_zones: "{{ bind_zones | selectattr('type', 'equalto', 'master') | selectattr('records', 'defined') | list }}"
+    bind_managed_master_zones: "{{ bind_effective_zones | selectattr('type', 'equalto', 'master') | selectattr('records', 'defined') | list }}"
 
 # SOA serials for role-rendered zones that don't pin `serial`: keep the
 # serial already on disk while the zone's content is unchanged (so re-runs
@@ -57,7 +57,7 @@
 
 - name: Determine master zones whose zone file is managed out of band
   ansible.builtin.set_fact:
-    bind_unmanaged_master_zones: "{{ bind_zones | selectattr('type', 'equalto', 'master') | rejectattr('records', 'defined') | list }}"
+    bind_unmanaged_master_zones: "{{ bind_effective_zones | selectattr('type', 'equalto', 'master') | rejectattr('records', 'defined') | list }}"
 
 - name: Warn about master zones with unmanaged zone files
   ansible.builtin.debug:

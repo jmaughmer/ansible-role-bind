@@ -26,8 +26,8 @@ forwarders) applies to both and is controlled independently.
   With the second route, check SELinux-enforcing hosts separately: the
   SELinux modules this role uses need Python SELinux bindings, which RHEL 8
   ships for its 3.6 platform Python. The Molecule tests install Python 3.11
-   on EL8 guests this way, and the lab runs SELinux enforcing, so
-   `LAB_TEMPLATE=template-alma8 molecule test` covers that combination.
+  on EL8 guests this way, and the lab runs SELinux enforcing, so
+  `LAB_TEMPLATE=template-alma8 molecule test` covers that combination.
 - For DNSSEC signing (`bind_dnssec_enable_signing: true`): BIND 9.16+.
   RHEL 9+'s base `bind` package already is; on RHEL 8 (base `bind` is 9.11)
   the role automatically switches to the `bind9.16` AppStream package
@@ -361,6 +361,13 @@ Ansible Vault, never plaintext inventory) to have the role install and run
 install doesn't block on external network access during the play — flip it
 on once credentials are in place, or run `geoipupdate` out of band /
 scheduled via your own cron/systemd-timer role.
+
+The task that renders `/etc/GeoIP.conf` runs with `no_log`, so the license
+key appears in neither output nor `--diff` (matching the rndc key task).
+After `geoipupdate` runs, the role normalizes the `.mmdb` files to
+`root:named 0640` so they stay readable by `named` even when root's umask
+is STIG-strict (`027`/`077`, where geoipupdate would otherwise create them
+`root:root 0640`).
 
 ## Chroot
 
@@ -824,6 +831,18 @@ Things to know:
   that file's events on the next run.
 - Setting `bind_dnstap_export_enabled: false` later removes the timer and
   converter; JSON already written is left in place.
+- **`fapolicyd`:** the converter is installed to
+  `/usr/local/libexec/bind-dnstap-to-ndjson`, outside RPM-owned paths. On
+  STIG-hardened hosts where `fapolicyd` runs in enforcing mode, executing it
+  is denied until the path is trusted (`fapolicyd-cli --add /usr/local/libexec/bind-dnstap-to-ndjson`
+  followed by `fapolicyd-cli --update`, or a trust-list rule) — the role
+  doesn't manage `fapolicyd` itself.
+- **`allow-query`:** options render `allow-query { any; };` even on
+  recursive resolvers — `allow-recursion`/`allow-query-cache` already limit
+  recursive answers and cache lookups to `recursion_clients`, but non-client
+  addresses can still reach built-in (CHAOS version/hostname) query
+  handling. Restrict exposure with your own options include or firewall if
+  that matters for the deployment.
 
 ## Statistics
 
@@ -946,6 +965,11 @@ To go back to a generated key, empty `bind_rndc_key_secret` and delete
 The SELinux part is skipped gracefully (with a debug note) if SELinux is
 disabled on the target.
 
+Note that the role only *opens* the statistics-channels port (when bound
+beyond loopback) — if `bind_statistics_channels_enabled` is later turned
+off, or `bind_statistics_channel_address` moved back to loopback, removing
+that firewalld port rule is left to the operator.
+
 ## Testing
 
 [`molecule/default/`](molecule/default/) runs the role against three KVM
@@ -983,11 +1007,12 @@ labnet addresses DHCP hands out don't matter.
 switched the way an existing host would be: `prepare.yml` deploys the
 role with chroot off, then converge turns it on. `verify.yml` checks that
 `named-chroot` replaced `named.service`, that `named` really runs with
-`/var/named/chroot` as its root, that the log directory and
-`bind_chroot_extra_paths` are bind-mounted in and listed once each in
-`/etc/named-chroot.files`, and that DNSSEC signing, query logging and
-dnstap all work from inside the chroot. The same switch replaces the
-generated rndc key with a supplied, vault-encrypted one (decrypted with
+`/var/named/chroot` as its root, that the log directory,
+`bind_chroot_extra_paths` and a custom `bind_geoip_directory` (`/opt/geoip`,
+outside RHEL's default chroot file list) are bind-mounted in and listed
+once each in `/etc/named-chroot.files`, and that DNSSEC signing, query
+logging and dnstap all work from inside the chroot. The same switch replaces
+the generated rndc key with a supplied, vault-encrypted one (decrypted with
 the test-only `vault-password.sh`), and `verify.yml` checks `rndc` still
 controls the chrooted `named` with it.
 
@@ -1109,6 +1134,54 @@ checks each host ends up on the expected one. AlmaLinux 8's only Python is
 guests first (see **Requirements**). While working on
 the tests, `molecule converge` and `molecule verify` run those stages
 without destroying the guests; `molecule destroy` removes the clones.
+
+### Not covered by the scenario
+
+The four scenarios leave these code paths unproven; they're the places to
+add targeted verification before relying on them in production:
+
+1. **`geoipupdate` execution** (`tasks/geoip.yml`): installing
+   `geoipupdate`, rendering `/etc/GeoIP.conf` with Vault credentials
+   (including a numeric `bind_geoipupdate_account_id`), and running
+   `geoipupdate -f /etc/GeoIP.conf -d ...` — requires real MaxMind
+   credentials.
+2. **Custom `bind_geoip_directory` combined with `bind_chroot_enabled:
+   true`**: the `chroot` scenario points it at `/opt/geoip`, but only
+   together with its own DNSSEC-signing host shape; an otherwise-empty
+   fresh host with just those two settings isn't tested.
+3. **In-place `rndc.key` rotation on an already-running `named-chroot`
+   host**: the `chroot` scenario swaps the key while switching to chroot;
+   rotating `bind_rndc_key_name`/`bind_rndc_key_secret` on an already
+   chrooted, already-converged server (restart-before-reload handler
+   order) is not re-converged separately.
+4. **In-place RHEL 8 `bind` 9.11 → `bind9.16` swap on a *running* host,
+   and the rollback back**: the package-change `restart named` notification
+   is only reached through a fresh deploy, not an upgrade of a live 9.11
+   server.
+5. **Out-of-band master zone files** (`type: master` without `records`):
+   the missing-file failure and existing-file acceptance in
+   `tasks/zones.yml`.
+6. **Multi-zone list files in `bind_zones_vars_dir` and multi-include
+   idempotency**: the `default` scenario loads one zone file; a file
+   holding a *list* of zones, and `include_role` called twice in one play,
+   aren't exercised.
+7. **Global `bind_forwarders` + `bind_forward_policy: only`**: only the
+   per-zone `type: forward` shape is tested; `options { forwarders ...;
+   forward only; }` is not.
+8. **Consolidated-only logging** (`bind_log_consolidated: true`,
+   `bind_log_individual_files: false`): `default` tests individual-only,
+   `chroot` tests both-at-once; consolidated-only is not explicitly
+   verified.
+9. **Non-loopback `statistics-channels`**
+   (`bind_statistics_channel_address` not `127.0.0.1`/`::1`): firewalld
+   port opening and remote scrape access are untested.
+10. **Toggling `bind_chroot_enabled` back from `true` to `false`**:
+    `molecule/chroot` only tests `false` → `true`.
+11. **`--check --diff` runs on fresh and converged hosts.**
+12. **Migration scripts (`scripts/*.py`) against a live
+    `named-checkzone`**: as noted in `scripts/README.md`,
+    `check_ptr_records.py` and `zone_to_bind_vars.py` were built against
+    documented canonical dumps rather than a live `bind-utils` binary.
 
 ## Design notes / things deliberately left out
 

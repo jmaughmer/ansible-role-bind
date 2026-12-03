@@ -26,5 +26,5 @@
     state: enabled
   when:
     - "'firewalld.service' in ansible_facts.services"
-    - bind_statistics_channels_enabled
+    - bind_statistics_channels_enabled | bool
     - bind_statistics_channel_address not in ['127.0.0.1', '::1']

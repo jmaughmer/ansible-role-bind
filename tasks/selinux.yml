@@ -24,7 +24,7 @@
     persistent: true
   when:
     - bind_selinux_enabled
-    - bind_dnssec_enable_signing or bind_zones | selectattr('type', 'equalto', 'master') | list | length > 0
+    - bind_dnssec_enable_signing | bool or bind_effective_zones | selectattr('type', 'equalto', 'master') | list | length > 0
 
 - name: Set SELinux file contexts for BIND's directories
   # named_cache_t is what RHEL itself uses for the directories named writes
@@ -51,7 +51,9 @@
 - name: Relabel directories whose SELinux file context changed
   # Right away rather than from a handler: handlers run at the end of the
   # play, after service.yml has already started named against the old labels.
-  ansible.builtin.command: "restorecon -R {{ item.item.path }}"
+  ansible.builtin.command: "restorecon -Rv {{ item.item.path }}"
+  register: bind_restorecon_result
+  changed_when: bind_restorecon_result.stdout | length > 0
   loop: "{{ bind_sefcontext.results | default([]) | selectattr('changed') | list }}"
   loop_control:
     label: "{{ item.item.path }}"
@@ -68,7 +70,7 @@
     state: present
   when:
     - bind_selinux_enabled
-    - bind_statistics_channels_enabled
+    - bind_statistics_channels_enabled | bool
 
 - name: Set named_tcp_bind_http_port SELinux boolean for the statistics channel
   ansible.posix.seboolean:
@@ -77,4 +79,4 @@
     persistent: true
   when:
     - bind_selinux_enabled
-    - bind_statistics_channels_enabled
+    - bind_statistics_channels_enabled | bool

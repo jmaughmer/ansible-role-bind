@@ -32,7 +32,7 @@
   ansible.builtin.stat:
     path: "{{ bind_crypto_policy_file }}"
   register: bind_crypto_policy_stat
-  when: bind_crypto_policy_enabled
+  when: bind_crypto_policy_enabled | bool
 
 - name: Template options
   ansible.builtin.template:
@@ -50,14 +50,14 @@
     owner: root
     group: "{{ bind_group }}"
     mode: "0640"
-  when: bind_statistics_channels_enabled
+  when: bind_statistics_channels_enabled | bool
   notify: reload named
 
 - name: Remove statistics-channels config when disabled
   ansible.builtin.file:
     path: "{{ bind_conf_dir }}/statistics.conf"
     state: absent
-  when: not bind_statistics_channels_enabled
+  when: not bind_statistics_channels_enabled | bool
   notify: reload named
 
 - name: Template per-category logging
@@ -67,7 +67,7 @@
     owner: root
     group: "{{ bind_group }}"
     mode: "0640"
-  when: not bind_log_consolidated and bind_log_individual_files | bool
+  when: not bind_log_consolidated | bool and bind_log_individual_files | bool
   notify: reload named
 
 - name: Template consolidated (single-file) logging
@@ -77,7 +77,7 @@
     owner: root
     group: "{{ bind_group }}"
     mode: "0640"
-  when: bind_log_consolidated
+  when: bind_log_consolidated | bool
   notify: reload named
 
 - name: Template zone definitions

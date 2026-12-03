@@ -6,7 +6,7 @@ options {
     memstatistics-file "{{ bind_stats_dir }}/named_mem_stats.txt";
     pid-file        "/run/named/named.pid";
     managed-keys-directory "{{ bind_managed_keys_dir }}";
-{% if bind_geoip_enabled %}
+{% if bind_geoip_enabled | bool %}
     geoip-directory "{{ bind_geoip_directory }}";
 {% endif %}
 
@@ -15,7 +15,7 @@ options {
 
     allow-query { any; };
 
-{% if bind_recursion_enabled %}
+{% if bind_recursion_enabled | bool %}
     recursion yes;
     allow-recursion { {{ bind_allow_recursion_acl }}; };
     allow-query-cache { {{ bind_allow_query_cache_acl }}; };
@@ -34,7 +34,7 @@ options {
     forward {{ bind_forward_policy }};
 {% endif %}
 
-{% if bind_dns64_enabled %}
+{% if bind_dns64_enabled | bool %}
     dns64 {{ bind_dns64_prefix }} {
         clients { {% for element in bind_dns64_clients_list %}{{ element }}; {% endfor %}};
 {% for key, value in bind_dns64_options.items() %}
@@ -52,20 +52,20 @@ options {
     // Zone transfers are deny-by-default here; each master zone in
     // zones.conf sets its own allow-transfer ACL explicitly.
     allow-transfer { none; };
-    notify {{ 'yes' if bind_notify else 'no' }};
+    notify {{ 'yes' if bind_notify | bool else 'no' }};
 
 {# An unquoted yes/no in YAML arrives as a boolean, which would render as True/False. #}
     dnssec-validation {{ (('yes' if bind_dnssec_validation else 'no') if bind_dnssec_validation is boolean else bind_dnssec_validation) }};
 {% if bind_dnssec_validate_except | length > 0 %}
     validate-except { {% for domain in bind_dnssec_validate_except %}"{{ domain }}"; {% endfor %}};
 {% endif %}
-{% if bind_crypto_policy_enabled and (bind_crypto_policy_stat.stat.exists | default(false)) %}
+{% if bind_crypto_policy_enabled | bool and (bind_crypto_policy_stat.stat.exists | default(false)) %}
 
     // System-wide crypto policy: DNSSEC algorithms and DS digests it disables.
     include "{{ bind_crypto_policy_file }}";
 {% endif %}
 
-    zone-statistics {{ 'yes' if bind_zone_statistics else 'no' }};
+    zone-statistics {{ 'yes' if bind_zone_statistics | bool else 'no' }};
 
     // Performance tuning — see "Performance tuning" in defaults/main.yml.
 {% if bind_minimal_responses is boolean %}
@@ -73,7 +73,7 @@ options {
 {% elif bind_minimal_responses | string | length > 0 %}
     minimal-responses {{ bind_minimal_responses }};
 {% endif %}
-    querylog {{ 'yes' if bind_querylog else 'no' }};
+    querylog {{ 'yes' if bind_querylog | bool else 'no' }};
 {% set bind_tuning = {
      'tcp-clients': bind_tcp_clients,
      'max-journal-size': bind_max_journal_size,
@@ -86,7 +86,7 @@ options {
 {% set bind_recursive_tuning = {
      'max-cache-size': bind_max_cache_size,
      'recursive-clients': bind_recursive_clients,
-   } if bind_recursion_enabled else {} %}
+   } if bind_recursion_enabled | bool else {} %}
 {% for option, value in bind_tuning.items() | list + bind_recursive_tuning.items() | list
        if value is not none and value | string | length > 0 %}
     {{ option }} {{ value }};
@@ -104,7 +104,7 @@ options {
 {%   endfor %}
     };
 {% endif %}
-{% if bind_dnstap_enabled %}
+{% if bind_dnstap_enabled | bool %}
 
     // dnstap: full DNS messages, answer sections included, which the text
     // query log can't carry. Binary; read with: dnstap-read -p <file>

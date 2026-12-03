@@ -1,8 +1,18 @@
 ---
+- name: Reset directory-loaded zones accumulator
+  # load_zones.yml is imported at the start of every role application, so
+  # the accumulator always starts fresh here — set_fact facts persist for
+  # the whole play, and including the role twice in one play would otherwise
+  # append bind_zones_vars_dir a second time onto the first pass's entries.
+  # The user's bind_zones is never touched; templates and tasks read the
+  # bind_effective_zones combination of both (vars/main.yml).
+  ansible.builtin.set_fact:
+    _bind_zones_from_dir: []
+
 - name: Fail if bind_zones_vars_dir is set but no zone files were found there
   ansible.builtin.assert:
     that:
-      - query('fileglob', bind_zones_vars_dir + '/*.yml', bind_zones_vars_dir + '/*.yaml') | length > 0
+      - query('fileglob', bind_zones_vars_dir + '/*.yml', bind_zones_vars_dir + '/*.yaml') | sort | length > 0
     fail_msg: >-
       bind_zones_vars_dir is set to '{{ bind_zones_vars_dir }}' but no .yml/.yaml files were found
       there. Double check the path — use an absolute path or one built from the playbook_dir magic
@@ -24,7 +34,9 @@
     that:
       - (loaded_zone_content is mapping) or (loaded_zone_content is sequence and loaded_zone_content is not string)
     fail_msg: "{{ item }} doesn't contain a zone dict or a list of zone dicts — check its YAML content."
-  loop: "{{ query('fileglob', bind_zones_vars_dir + '/*.yml', bind_zones_vars_dir + '/*.yaml') }}"
+  # | sort: glob order is arbitrary filesystem order; sorting keeps the
+  # rendered zones.conf identical across control nodes and checkouts.
+  loop: "{{ query('fileglob', bind_zones_vars_dir + '/*.yml', bind_zones_vars_dir + '/*.yaml') | sort }}"
   loop_control:
     label: "{{ item | basename }}"
   when: bind_zones_vars_dir | length > 0
@@ -33,8 +45,8 @@
   vars:
     loaded_zone_content: "{{ lookup('file', item) | from_yaml }}"
   ansible.builtin.set_fact:
-    bind_zones: "{{ bind_zones | default([]) + ([loaded_zone_content] if loaded_zone_content is mapping else loaded_zone_content) }}"
-  loop: "{{ query('fileglob', bind_zones_vars_dir + '/*.yml', bind_zones_vars_dir + '/*.yaml') }}"
+    _bind_zones_from_dir: "{{ _bind_zones_from_dir + ([loaded_zone_content] if loaded_zone_content is mapping else loaded_zone_content) }}"
+  loop: "{{ query('fileglob', bind_zones_vars_dir + '/*.yml', bind_zones_vars_dir + '/*.yaml') | sort }}"
   loop_control:
     label: "{{ item | basename }}"
   when: bind_zones_vars_dir | length > 0

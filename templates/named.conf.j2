@@ -15,7 +15,7 @@ include "{{ bind_conf_dir }}/dnssec-policies.conf";
 {% endif %}
 include "{{ bind_conf_dir }}/logging.conf";
 include "{{ bind_conf_dir }}/options.conf";
-{% if bind_statistics_channels_enabled %}
+{% if bind_statistics_channels_enabled | bool %}
 include "{{ bind_conf_dir }}/statistics.conf";
 {% endif %}
 include "{{ bind_conf_dir }}/zones.conf";

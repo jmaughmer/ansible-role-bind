@@ -51,7 +51,7 @@ bind_dnssec_keys_dir: /var/named/keys
 bind_managed_keys_dir: "{{ bind_data_dir }}/dynamic"
 
 # -----------------------------------------------------------------------------
-# Chroot (RHEL 9+, via the bind-chroot package's named-chroot systemd unit —
+# Chroot (RHEL 8+, via the bind-chroot / bind9.16-chroot package's named-chroot systemd unit —
 # named runs rooted at /var/named/chroot instead of /). That path is fixed by
 # the package's own unit file, not configurable here.
 #

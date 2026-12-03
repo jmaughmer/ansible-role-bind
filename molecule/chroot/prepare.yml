@@ -7,12 +7,32 @@
 - name: Deploy BIND without chroot first
   hosts: all
   become: true
+  vars:
+    # MaxMind's public test database — the same pinned, checksummed file the
+    # geoip scenario uses (see molecule/geoip/prepare.yml) — placed in the
+    # scenario's custom bind_geoip_directory so named has a real database
+    # there from the first start.
+    geoip_test_db_url: "https://raw.githubusercontent.com/maxmind/MaxMind-DB/4577dbf87817df6b6d0d4205a3417c1331fa24f6/test-data/GeoLite2-Country-Test.mmdb"
+    geoip_test_db_sha256: 6996ce679243c7f719b901ebe3b490048af2fb5965163f083857533841154fd8
   tasks:
     - name: Create the extra directory group_vars bind-mounts into the chroot
       ansible.builtin.file:
         path: /srv/named-extra
         state: directory
         mode: "0755"
+
+    - name: Create the custom GeoIP directory with a test database
+      ansible.builtin.file:
+        path: /opt/geoip
+        state: directory
+        mode: "0755"
+
+    - name: Download MaxMind's GeoLite2-Country test database
+      ansible.builtin.get_url:
+        url: "{{ geoip_test_db_url }}"
+        dest: /opt/geoip/GeoLite2-Country.mmdb
+        checksum: "sha256:{{ geoip_test_db_sha256 }}"
+        mode: "0644"
 
     - name: Apply the role with chroot off
       ansible.builtin.include_role:

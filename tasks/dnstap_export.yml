@@ -7,7 +7,7 @@
     owner: root
     group: root
     mode: "0755"
-  when: bind_dnstap_export_enabled
+  when: bind_dnstap_export_enabled | bool
 
 - name: Template the converter's systemd service and timer
   ansible.builtin.template:
@@ -20,7 +20,7 @@
     - bind-dnstap-ndjson.service
     - bind-dnstap-ndjson.timer
   register: bind_dnstap_units
-  when: bind_dnstap_export_enabled
+  when: bind_dnstap_export_enabled | bool
 
 - name: Enable and start the converter timer
   ansible.builtin.systemd:
@@ -28,7 +28,7 @@
     enabled: true
     state: started
     daemon_reload: "{{ bind_dnstap_units is changed }}"
-  when: bind_dnstap_export_enabled
+  when: bind_dnstap_export_enabled | bool
 
 # Turning export off later: tear down what an earlier run installed.
 # Converted NDJSON already in bind_log_dir is left alone.
@@ -36,7 +36,7 @@
   ansible.builtin.stat:
     path: /etc/systemd/system/bind-dnstap-ndjson.timer
   register: bind_dnstap_timer_file
-  when: not bind_dnstap_export_enabled
+  when: not bind_dnstap_export_enabled | bool
 
 - name: Stop and disable the converter timer
   ansible.builtin.systemd:
@@ -44,7 +44,7 @@
     enabled: false
     state: stopped
   when:
-    - not bind_dnstap_export_enabled
+    - not bind_dnstap_export_enabled | bool
     - bind_dnstap_timer_file.stat.exists
 
 - name: Remove the converter and its systemd units
@@ -56,11 +56,11 @@
     - /etc/systemd/system/bind-dnstap-ndjson.service
     - "{{ bind_dnstap_export_script }}"
   register: bind_dnstap_removed
-  when: not bind_dnstap_export_enabled
+  when: not bind_dnstap_export_enabled | bool
 
 - name: Reload systemd after removing the converter units
   ansible.builtin.systemd:
     daemon_reload: true
   when:
-    - not bind_dnstap_export_enabled
+    - not bind_dnstap_export_enabled | bool
     - bind_dnstap_removed is changed

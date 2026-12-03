@@ -13,17 +13,17 @@
     };
 {% endif %}
 {% endmacro %}
-{% for zone in bind_zones %}
+{% for zone in bind_effective_zones %}
 zone "{{ zone.name }}" {
     type {{ zone.type }};
 {% if zone.type == 'master' %}
     file "{{ bind_zones_dir }}/{{ zone.file | default(zone.name + '.zone') }}";
     allow-transfer { {{ zone.allow_transfer_acl | default(bind_allow_transfer_acl) }}; };
-{{ notify_settings(zone) }}{% if bind_dnssec_enable_signing and (zone.dnssec | default(false)) %}
+{{ notify_settings(zone) }}{% if bind_dnssec_enable_signing | bool and (zone.dnssec | default(false)) %}
     dnssec-policy {{ zone.dnssec_policy | default(bind_dnssec_policy) }};
     inline-signing yes;
     key-directory "{{ bind_dnssec_keys_dir }}";
-{% elif bind_ixfr_from_differences %}
+{% elif bind_ixfr_from_differences | bool %}
     // Journal zone-file changes so secondaries get an IXFR, not a full AXFR.
     ixfr-from-differences yes;
 {% endif %}

@@ -14,16 +14,15 @@
 # meta/main.yml has no galaxy namespace; warn rather than fail on it.
 role_name_check: 1
 
-# Molecule runs the galaxy dependency through two installers: the roles one
-# reads options["role-file"] (default <scenario>/requirements.yml) and the
-# collections one options["requirements-file"] (default <scenario>/
-# collections.yml). This scenario's file holds collections, so it's named
-# explicitly — the same override the other scenarios use to reach
-# molecule/default/requirements.yml. Without it, nothing here gets installed.
+# The lab's Test Molecule standard: collections are installed globally on
+# the control CT, so Molecule must not run the galaxy dependency step or its
+# prerun play — it would reach for external Galaxy endpoints and fail or
+# stall on offline runs. requirements.yml stays in this scenario for
+# standalone users outside the lab.
+prerun: false
 dependency:
   name: galaxy
-  options:
-    requirements-file: ${MOLECULE_SCENARIO_DIRECTORY}/requirements.yml
+  enabled: false
 
 driver:
   # Clones full VMs from the templates; the PVE API endpoint and token come

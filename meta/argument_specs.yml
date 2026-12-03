@@ -1,0 +1,511 @@
+---
+# Role entrypoint argument specification, mirroring defaults/main.yml.
+# Validated by ansible-core natively (and shown by `ansible-doc -t role bind_dns`);
+# keep in sync with defaults/main.yml and tasks/assertions.yml.
+argument_specs:
+  main:
+    short_description: Install and configure ISC BIND (named) on RHEL 8+ and clones
+    description:
+      - Deploys either an authoritative master/slave zone server (recursion off) or a
+        dedicated recursive caching resolver (recursion on), with DNSSEC validation and
+        dnssec-policy signing, DNS64, GeoIP2 ACLs, per-category/consolidated logging,
+        dnstap capture and Elasticsearch export, statistics-channels, optional chroot
+        confinement, and SELinux/firewalld integration.
+    options:
+      bind_dns_role:
+        description:
+          - What this host is. C(authoritative) hosts master/slave zones with recursion off;
+            C(recursive) is a caching resolver with recursion on and no local zones
+            (forward zones aside). Only flips the recursion default; every other feature applies to both.
+        type: str
+        choices: ["authoritative", "recursive"]
+        default: authoritative
+      bind_packages:
+        description:
+          - Packages to install. Computed as C(bind9.16)/C(bind9.16-utils) when
+            C(bind_use_bind9_16) is true (RHEL 8's BIND 9.16 AppStream backport), else
+            C(bind)/C(bind-utils).
+        type: list
+        elements: str
+      bind_service_name:
+        description:
+          - systemd unit the role manages. Computed as C(named-chroot) when
+            C(bind_chroot_enabled) is true, else C(named).
+        type: str
+      bind_user:
+        description: User named runs as.
+        type: str
+        default: named
+      bind_group:
+        description: Group named's files are group-owned by.
+        type: str
+        default: named
+      bind_use_bind9_16:
+        description:
+          - RHEL 8 only — install the bind9.16 AppStream flavor instead of the base 9.11 bind
+            packages. Defaults to on automatically whenever DNSSEC signing is requested on RHEL 8,
+            and stays on once bind9.16 is installed, so disabling signing later never silently
+            downgrades the host. Asserted off on RHEL 9+.
+        type: bool
+      bind_main_conf_path:
+        description: Path of the main named.conf.
+        type: str
+        default: /etc/named.conf
+      bind_conf_dir:
+        description: Directory for the role's named.conf include fragments.
+        type: str
+        default: /etc/named/conf.d
+      bind_data_dir:
+        description: named's working directory (options directory).
+        type: str
+        default: /var/named
+      bind_zones_dir:
+        description: Directory for master zone files.
+        type: str
+        default: /var/named/zones
+      bind_slave_zones_dir:
+        description: Directory where slave zones are stored.
+        type: str
+      bind_log_dir:
+        description: Directory for log files (and the dnstap capture).
+        type: str
+        default: /var/log/named
+      bind_stats_dir:
+        description: Directory for statistics/dump files.
+        type: str
+        default: /var/named/data
+      bind_dnssec_keys_dir:
+        description: Directory for dnssec-policy inline-signing key material.
+        type: str
+        default: /var/named/keys
+      bind_managed_keys_dir:
+        description: Directory for RFC 5011 managed-keys trust-anchor state.
+        type: str
+      bind_chroot_enabled:
+        description: Run named in the bind-chroot package's named-chroot unit (rooted at /var/named/chroot).
+        type: bool
+        default: false
+      bind_chroot_extra_paths:
+        description: Additional host paths (files or directories) to bind-mount into the chroot.
+        type: list
+        elements: str
+        default: []
+      bind_listen_ipv4:
+        description: Address match list for listen-on port 53.
+        type: list
+        elements: str
+        default: ["any"]
+      bind_listen_ipv6:
+        description: Address match list for listen-on-v6 port 53.
+        type: list
+        elements: str
+        default: ["any"]
+      bind_version_string:
+        description: CHAOS TXT version answer ("not disclosed" hides it).
+        type: str
+        default: not disclosed
+      bind_hostname_string:
+        description: CHAOS TXT hostname answer ("not disclosed" hides it).
+        type: str
+        default: not disclosed
+      bind_rndc_key_name:
+        description: rndc key name, used in /etc/rndc.key and named.conf's controls block.
+        type: str
+        default: rndc-key
+      bind_rndc_key_secret:
+        description:
+          - Base64 rndc secret to write to /etc/rndc.key (supply from Ansible Vault).
+            Empty (default) keeps a per-host key generated with rndc-confgen.
+        type: str
+        default: ""
+      bind_rndc_key_algorithm:
+        description: Algorithm of the generated/supplied rndc key.
+        type: str
+        choices: ["hmac-md5", "hmac-sha1", "hmac-sha224", "hmac-sha256", "hmac-sha384", "hmac-sha512"]
+        default: hmac-sha256
+      bind_acls:
+        description: ACL definitions — name to list of match elements (bare, no trailing semicolon).
+        type: dict
+      bind_allow_transfer_acl:
+        description: Default allow-transfer ACL name for master zones (overridable per zone).
+        type: str
+        default: transfer_hosts
+      bind_notify:
+        description: Global NOTIFY default for zones (overridable per zone).
+        type: bool
+        default: true
+      bind_recursion_enabled:
+        description: Recursion on/off. Computed from bind_dns_role (true for recursive) by default.
+        type: bool
+      bind_allow_recursion_acl:
+        description: ACL name for allow-recursion.
+        type: str
+        default: recursion_clients
+      bind_allow_query_cache_acl:
+        description: ACL name for allow-query-cache.
+        type: str
+        default: recursion_clients
+      bind_forwarders:
+        description: Upstream resolvers for recursive lookups.
+        type: list
+        elements: str
+        default: []
+      bind_forward_policy:
+        description: first falls back to root-hint resolution; only uses the forwarders, and nothing else.
+        type: str
+        choices: ["first", "only"]
+        default: first
+      bind_dns64_enabled:
+        description: Enable DNS64 synthesis (requires recursion).
+        type: bool
+        default: false
+      bind_dns64_prefix:
+        description: IPv6 prefix used for DNS64 synthesis.
+        type: str
+        default: "64:ff9b::/96"
+      bind_dns64_clients_acl:
+        description: One ACL name as a string, or a list of address match elements, for the dns64 clients list.
+        type: raw
+        default: dns64_clients
+      bind_dns64_options:
+        description: Extra dns64 sub-clauses (exclude/mapped take address match lists; suffix a value; booleans as-is).
+        type: dict
+        default: {}
+      bind_dnssec_validation:
+        description: DNSSEC validation of recursive lookups.
+        type: str
+        choices: ["auto", "yes", "no"]
+        default: auto
+      bind_dnssec_validate_except:
+        description:
+          - Domains answered without DNSSEC validation (renders validate-except; BIND 9.13.3+, i.e.
+            RHEL 9+ or RHEL 8 with bind_use_bind9_16).
+        type: list
+        elements: str
+        default: []
+      bind_crypto_policy_enabled:
+        description: Include the system crypto policy's BIND back end (disable-algorithms / disable-ds-digests).
+        type: bool
+        default: true
+      bind_crypto_policy_file:
+        description: Path of the system crypto policy's BIND config file.
+        type: str
+        default: /etc/crypto-policies/back-ends/bind.config
+      bind_dnssec_enable_signing:
+        description: Sign locally-hosted master zones via dnssec-policy + inline-signing (requires BIND 9.16+).
+        type: bool
+        default: false
+      bind_dnssec_policy:
+        description: Default dnssec-policy for signed zones — a BIND built-in (default/insecure/none) or a bind_dnssec_policies key.
+        type: str
+        default: default
+      bind_dnssec_policies:
+        description:
+          - Custom dnssec-policy (KASP) definitions. Each entry needs C(keys), a non-empty list of dicts each
+            defining C(role) (ksk/zsk/csk), C(lifetime) and C(algorithm), with optional C(key_size); all other
+            KASP durations (dnskey_ttl, publish_safety, ...) and nsec3param are passed through as-is.
+        type: dict
+        default: {}
+      bind_dnssec_manage_keys:
+        description: After named starts, report dnssec-policy key status and write DS records for signed master zones.
+        type: bool
+        default: true
+      bind_dnssec_ds_output_dir:
+        description: Control-node directory DS records are written to (defaults under playbook_dir).
+        type: str
+      bind_dnssec_key_wait_retries:
+        description: How often to retry waiting for a signed zone's first KSK key file to appear.
+        type: int
+        default: 6
+      bind_dnssec_key_wait_delay:
+        description: Seconds between KSK key-file wait retries.
+        type: int
+        default: 5
+      bind_geoip_enabled:
+        description: Enable GeoIP2 (set geoip-directory and allow 'geoip ...' ACL match elements).
+        type: bool
+        default: false
+      bind_geoip_directory:
+        description: Directory holding the GeoIP2/GeoLite2 .mmdb databases.
+        type: str
+        default: /usr/share/GeoIP
+      bind_geoipupdate_install:
+        description: Install and configure geoipupdate to fetch the .mmdb databases.
+        type: bool
+        default: false
+      bind_geoipupdate_account_id:
+        description: MaxMind account id (a number or numeric string; supply from Ansible Vault).
+        type: raw
+        default: ""
+      bind_geoipupdate_license_key:
+        description: MaxMind license key (supply from Ansible Vault, never plaintext inventory).
+        type: str
+        default: ""
+      bind_geoipupdate_edition_ids:
+        description: MaxMind edition ids geoipupdate should fetch.
+        type: list
+        elements: str
+        default: ["GeoLite2-Country", "GeoLite2-City", "GeoLite2-ASN"]
+      bind_geoipupdate_run_now:
+        description: Actually run geoipupdate during the play (needs credentials; needs external network access).
+        type: bool
+        default: false
+      bind_log_consolidated:
+        description: Write every category into one bind_log_consolidated_file, in the elastic-bind pipeline's layout.
+        type: bool
+        default: false
+      bind_log_individual_files:
+        description: Write one file per category under bind_log_dir. Defaults to the negation of bind_log_consolidated.
+        type: bool
+      bind_log_consolidated_file:
+        description: File name of the consolidated log.
+        type: str
+        default: named.log
+      bind_log_consolidated_size:
+        description: Size at which the consolidated log rolls (defaults to bind_log_file_size).
+        type: str
+      bind_log_consolidated_versions:
+        description: Rolled files kept for the consolidated log (defaults to bind_log_file_versions).
+        type: raw
+      bind_log_consolidated_exclude:
+        description: Categories kept out of the consolidated file and written only to their own file (string or list).
+        type: raw
+        default: []
+      bind_log_categories:
+        description: Categories the logging layout channels are generated for.
+        type: list
+        elements: str
+      bind_log_severity:
+        description: Severity per log channel ("dynamic" tracks named -d level).
+        type: str
+        default: info
+      bind_log_print_time:
+        description:
+          - print-time setting for log channels. iso8601/iso8601-utc require BIND 9.12+ (asserted);
+            the legacy yes keeps the 9.11-safe timestamp format the Elasticsearch pipeline groks.
+        type: str
+        choices: ["yes", "no", "iso8601", "iso8601-utc"]
+        default: "yes"
+      bind_log_file_versions:
+        description: Rolled files kept per per-category log, besides the live one.
+        type: int
+        default: 3
+      bind_log_file_size:
+        description: Size at which a per-category log rolls.
+        type: str
+        default: 100m
+      bind_dnstap_enabled:
+        description: Capture DNS messages with dnstap (binary; BIND 9.12+ needed for rotation — asserted).
+        type: bool
+        default: false
+      bind_dnstap_types:
+        description: dnstap message types to capture — list, or one type as a string (e.g. "all").
+        type: raw
+      bind_dnstap_file:
+        description: dnstap capture file name, written into bind_log_dir.
+        type: str
+        default: dnstap.tap
+      bind_dnstap_file_size:
+        description: Size at which the dnstap capture rolls (defaults to bind_log_file_size).
+        type: str
+      bind_dnstap_file_versions:
+        description: Rolled dnstap capture files kept (defaults to bind_log_file_versions).
+        type: raw
+      bind_dnstap_export_enabled:
+        description: Export the dnstap capture to Elasticsearch via the bundled NDJSON converter + systemd timer.
+        type: bool
+        default: false
+      bind_dnstap_export_interval:
+        description: systemd time span between converter runs (also the export delay).
+        type: str
+        default: 1min
+      bind_dnstap_ndjson_file:
+        description: NDJSON output file name, written into bind_log_dir.
+        type: str
+        default: dnstap.ndjson
+      bind_dnstap_ndjson_size:
+        description: Size at which the converter rotates the NDJSON file (defaults to bind_log_file_size).
+        type: str
+      bind_dnstap_ndjson_versions:
+        description: Rotated NDJSON files kept (must be >= 1; defaults to bind_log_file_versions).
+        type: raw
+      bind_dnstap_export_script:
+        description: Host path of the installed dnstap-to-NDJSON converter.
+        type: str
+        default: /usr/local/libexec/bind-dnstap-to-ndjson
+      bind_dnstap_export_python:
+        description: Python interpreter the converter runs under (computed — platform-python on RHEL 8, python3 elsewhere).
+        type: str
+      bind_zone_statistics:
+        description: Turn on zone-statistics counters (global default, overridable per zone).
+        type: bool
+        default: true
+      bind_statistics_channels_enabled:
+        description: Open BIND's built-in statistics-channels HTTP server.
+        type: bool
+        default: true
+      bind_statistics_channel_address:
+        description: Address statistics-channels binds (default loopback).
+        type: str
+        default: 127.0.0.1
+      bind_statistics_channel_port:
+        description: Port statistics-channels binds.
+        type: int
+        default: 8053
+      bind_statistics_channel_allow:
+        description: Addresses allowed to reach statistics-channels.
+        type: list
+        elements: str
+        default: ["127.0.0.1"]
+      bind_minimal_responses:
+        description: minimal-responses mode (yes/no/no-auth/no-auth-recursive).
+        type: str
+        choices: ["yes", "no", "no-auth", "no-auth-recursive"]
+        default: no-auth-recursive
+      bind_ixfr_from_differences:
+        description: Journal zone-file changes so secondaries get an IXFR instead of a full AXFR.
+        type: bool
+        default: true
+      bind_max_journal_size:
+        description: Journal size cap ("" leaves BIND's default).
+        type: str
+        default: ""
+      bind_querylog:
+        description: The "queries" log category (query logging).
+        type: bool
+        default: true
+      bind_log_buffered:
+        description: named log-buffering — less I/O at the price of delayed/lost final lines.
+        type: bool
+        default: false
+      bind_max_cache_size:
+        description: Recursive cache size ("" leaves BIND's 90%-of-RAM default; recursive hosts only).
+        type: str
+        default: ""
+      bind_recursive_clients:
+        description: Concurrent recursive lookups ("" leaves BIND's default; recursive hosts only).
+        type: str
+        default: ""
+      bind_tcp_clients:
+        description: Concurrent TCP client connections ("" leaves BIND's default).
+        type: str
+        default: ""
+      bind_transfers_in:
+        description: Concurrent inbound zone transfers ("" leaves BIND's default).
+        type: str
+        default: ""
+      bind_transfers_per_ns:
+        description: Concurrent inbound transfers from any one primary ("" leaves BIND's default).
+        type: str
+        default: ""
+      bind_transfers_out:
+        description: Concurrent outbound zone transfers ("" leaves BIND's default).
+        type: str
+        default: ""
+      bind_serial_query_rate:
+        description: SOA refresh queries per second ("" leaves BIND's default).
+        type: str
+        default: ""
+      bind_notify_rate:
+        description: NOTIFY messages per second ("" leaves BIND's default).
+        type: str
+        default: ""
+      bind_rate_limit:
+        description: Response rate limiting options for authoritative servers ({} disables; list values render as address match lists).
+        type: dict
+        default: {}
+      bind_zones:
+        description: Zones this host serves, inline. Additive with bind_zones_vars_dir.
+        type: list
+        elements: dict
+        default: []
+        options:
+          name:
+            description: Zone name.
+            type: str
+            required: true
+          type:
+            description: master and slave for authoritative hosts; forward for recursive ones (conditional forwarding).
+            type: str
+            choices: ["master", "slave", "forward"]
+            required: true
+          file:
+            description: Zone data file name, relative to the zone directory (default "<name>.zone").
+            type: str
+          allow_transfer_acl:
+            description: Overrides bind_allow_transfer_acl (master) or the per-zone none default (slave).
+            type: str
+          also_notify:
+            description: Additional IPs to NOTIFY.
+            type: list
+            elements: str
+          notify:
+            description: Per-zone notify yes/no, overriding bind_notify.
+            type: bool
+          masters:
+            description: Master IPs (slave zones only; required there).
+            type: list
+            elements: str
+          dnssec:
+            description: Sign this zone (master only, requires bind_dnssec_enable_signing).
+            type: bool
+          dnssec_policy:
+            description: Overrides bind_dnssec_policy for this zone.
+            type: str
+          zone_statistics:
+            description: Overrides bind_zone_statistics for this zone.
+            type: bool
+          forwarders:
+            description: Forward zones only — where to send queries for this domain (list, or one address as a string; empty list exempts from forwarding).
+            type: raw
+          forward_policy:
+            description: Forward zones only — only never falls back to normal resolution; first does.
+            type: str
+            choices: ["first", "only"]
+          records:
+            description: Records to render a fresh master zone file from (omit to manage the zone file out of band).
+            type: list
+            elements: dict
+          primary_ns:
+            description: SOA MNAME — required when records is set; host name without trailing dot (a trailing dot is accepted and normalized).
+            type: str
+          nameservers:
+            description: Apex NS list — required when records is set; host names without trailing dots (trailing dots are accepted and normalized).
+            type: list
+            elements: str
+          admin_email:
+            description: SOA RNAME, DNS-style (e.g. hostmaster.example.com).
+            type: str
+          serial:
+            description: Pin the SOA serial; leave unset to let the role manage it.
+            type: raw
+          ttl:
+            description: Zone $TTL.
+            type: raw
+          refresh:
+            description: SOA refresh, seconds.
+            type: raw
+          retry:
+            description: SOA retry, seconds.
+            type: raw
+          expire:
+            description: SOA expire, seconds.
+            type: raw
+          negative_ttl:
+            description: SOA negative-cache TTL, seconds.
+            type: raw
+      bind_zones_vars_dir:
+        description:
+          - Control-node directory of per-zone files (one zone dict or a list of them per file) appended to
+            bind_zones before anything else in the role runs. Leave empty to skip. Use an absolute path or one
+            built from playbook_dir.
+        type: str
+        default: ""
+      bind_manage_selinux:
+        description: Manage SELinux booleans, file contexts, and port labels for named.
+        type: bool
+        default: true
+      bind_manage_firewalld:
+        description: Open the dns service (and the statistics port beyond loopback) in firewalld.
+        type: bool
+        default: true

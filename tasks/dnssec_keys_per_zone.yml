@@ -4,6 +4,9 @@
   register: bind_dnssec_status
   changed_when: false
   failed_when: false   # zone may not have finished activating its policy yet on a first run
+  # Read-only, and its output is needed even under --check: skipping it in
+  # check mode would leave the display task below nothing to show.
+  check_mode: false
 
 - name: "{{ bind_dnssec_zone.name }}: display DNSSEC key status"
   ansible.builtin.debug:
@@ -20,7 +23,7 @@
 - name: "{{ bind_dnssec_zone.name }}: wait for a KSK key file to appear"
   ansible.builtin.find:
     paths: "{{ bind_dnssec_keys_dir }}"
-    patterns: "K{{ bind_dnssec_zone.name }}.+*.key"
+    patterns: "K{{ bind_dnssec_zone.name | regex_replace('\\.$', '') }}.+*.key"
     # read_whole_file makes find re.search the whole file. Without it, find
     # applies `contains` line by line with re.match — anchored at the start
     # of the line, where a DNSKEY record line never begins.
@@ -51,6 +54,10 @@
     label: "{{ item.path | default('') }}"
   register: bind_dnssec_ds_records
   changed_when: false
+  # Read-only, and it must actually run under --check: skipped in check mode
+  # its results would be empty, and the copy below would report a false
+  # change writing an empty .ds file over the real one.
+  check_mode: false
   when: bind_dnssec_ksk_files.matched | default(0) > 0
 
 - name: "{{ bind_dnssec_zone.name }}: write DS record(s) to the control node"

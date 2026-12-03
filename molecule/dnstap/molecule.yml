@@ -18,10 +18,13 @@
 # The shared prepare runs through this scenario's prepare.yml.
 role_name_check: 1
 
+# Collections are global on the lab control CT: skip Molecule's galaxy
+# dependency and prerun (see the default scenario's comment);
+# molecule/default/requirements.yml stays for standalone users.
+prerun: false
 dependency:
   name: galaxy
-  options:
-    requirements-file: ${MOLECULE_SCENARIO_DIRECTORY}/../default/requirements.yml
+  enabled: false
 
 driver:
   # Same lab driver and env variables as the default scenario.

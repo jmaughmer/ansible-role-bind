@@ -34,6 +34,7 @@
       loop:
         - /var/named/chroot/var/log/named     # bind_log_dir, added by the role
         - /var/named/chroot/srv/named-extra   # bind_chroot_extra_paths
+        - /var/named/chroot/opt/geoip         # custom bind_geoip_directory, added by the role
         - /var/named/chroot/etc/named         # RHEL's default list: the role's config
         - /var/named/chroot/var/named         # RHEL's default list: zones and keys
 
@@ -42,7 +43,7 @@
       register: listed
       changed_when: false
       failed_when: listed.stdout != '1'
-      loop: [/var/log/named, /srv/named-extra]
+      loop: [/var/log/named, /srv/named-extra, /opt/geoip]
 
     - name: Read the rndc key
       ansible.builtin.slurp:

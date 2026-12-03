@@ -14,9 +14,9 @@
     owner: root
     group: root
     mode: "0640"
-  # The file holds the MaxMind license key — keep it out of --diff output.
-  diff: false
-  when: bind_geoipupdate_install
+  # The file holds the MaxMind license key — keep it out of output, -v, and --diff.
+  no_log: true
+  when: bind_geoipupdate_install | bool
 
 - name: Remove geoipupdate configuration when it is no longer managed
   # Flipping bind_geoipupdate_install off would otherwise leave the file —
@@ -24,7 +24,7 @@
   ansible.builtin.file:
     path: /etc/GeoIP.conf
     state: absent
-  when: not bind_geoipupdate_install
+  when: not bind_geoipupdate_install | bool
 
 - name: Warn if GeoIP is enabled without geoipupdate managing databases
   ansible.builtin.debug:
@@ -32,14 +32,43 @@
       bind_geoip_enabled is true but bind_geoipupdate_install is false. This role will not
       populate {{ bind_geoip_directory }} — place GeoIP2/GeoLite2 .mmdb files there yourself
       (MaxMind account required), or set bind_geoipupdate_install: true.
-  when: not bind_geoipupdate_install
+  when: not bind_geoipupdate_install | bool
 
 - name: Run geoipupdate to fetch/refresh GeoIP2 databases
   ansible.builtin.command: geoipupdate -f /etc/GeoIP.conf -d "{{ bind_geoip_directory }}"
   register: bind_geoipupdate_result
   changed_when: "'download' in bind_geoipupdate_result.stdout | lower or 'updat' in bind_geoipupdate_result.stdout | lower"
   when:
-    - bind_geoipupdate_install
-    - bind_geoipupdate_run_now
-    - bind_geoipupdate_account_id | length > 0
-    - bind_geoipupdate_license_key | length > 0
+    - bind_geoipupdate_install | bool
+    - bind_geoipupdate_run_now | bool
+    - bind_geoipupdate_account_id is not none
+    - (bind_geoipupdate_account_id | string | trim | length) > 0
+    - bind_geoipupdate_license_key is not none
+    - (bind_geoipupdate_license_key | string | trim | length) > 0
+
+- name: Find the GeoIP databases geoipupdate maintains
+  # Read-only inventory for the ownership fix below.
+  ansible.builtin.find:
+    paths: "{{ bind_geoip_directory }}"
+    patterns: "*.mmdb"
+  register: bind_geoip_mmdb_files
+  changed_when: false
+  when:
+    - bind_geoipupdate_install | bool
+    - bind_geoipupdate_run_now | bool
+
+- name: Normalize ownership of the GeoIP databases
+  # geoipupdate runs as root; on STIG-hardened hosts whose root umask is 027
+  # or 077 it creates the .mmdb files as root:root 0640, which named (in the
+  # named group) can't read. Same owner/group/mode as the directory itself.
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: root
+    group: "{{ bind_group }}"
+    mode: "0640"
+  loop: "{{ bind_geoip_mmdb_files.files | default([]) }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when:
+    - bind_geoipupdate_install | bool
+    - bind_geoipupdate_run_now | bool

@@ -1,10 +1,13 @@
 ---
-- name: reload named
-  ansible.builtin.systemd:
-    name: "{{ bind_service_name }}"
-    state: reloaded
-
+# restart must precede reload: when /etc/rndc.key or chroot mounts change
+# alongside named.conf, named must restart with the new key/mounts before
+# rndc reload is attempted.
 - name: restart named
   ansible.builtin.systemd:
     name: "{{ bind_service_name }}"
     state: restarted
+
+- name: reload named
+  ansible.builtin.systemd:
+    name: "{{ bind_service_name }}"
+    state: reloaded
