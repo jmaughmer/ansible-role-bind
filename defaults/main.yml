@@ -16,11 +16,11 @@ bind_dns_role: "authoritative"   # authoritative | recursive
 # also carries 'bind9.16', a separately-named AppStream backport of BIND
 # 9.16 for exactly this gap — see bind_use_bind9_16 below. RHEL 9+'s base
 # 'bind' is already 9.16+, so this only ever matters on RHEL 8.
-bind_packages: "{{ ['bind9.16', 'bind9.16-utils'] if bind_use_bind9_16 else ['bind', 'bind-utils'] }}"
+bind_packages: "{{ ['bind9.16', 'bind9.16-utils'] if bind_use_bind9_16 | bool else ['bind', 'bind-utils'] }}"
 # named-chroot is a separate systemd unit shipped by the bind-chroot (or
 # bind9.16-chroot) package; switching bind_chroot_enabled flips which one
 # this role manages. Both package flavors ship identically-named units.
-bind_service_name: "{{ 'named-chroot' if bind_chroot_enabled else 'named' }}"
+bind_service_name: "{{ 'named-chroot' if bind_chroot_enabled | bool else 'named' }}"
 bind_user: named
 bind_group: named
 

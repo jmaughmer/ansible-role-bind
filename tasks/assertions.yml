@@ -225,6 +225,23 @@
   loop_control:
     label: "{{ item | to_json }}"
 
+- name: Fail if a zone name has a trailing dot
+  # The role normalizes trailing dots on nameservers/primary_ns (zone.db.j2)
+  # and the DNSSEC key glob, but not on zone.name itself — a trailing dot
+  # would render `zone "example.com."` and default zone/DS files like
+  # `example.com..zone` / `example.com..ds`.
+  ansible.builtin.assert:
+    that:
+      - item.name is not match('\.$')
+    fail_msg: >-
+      Zone name '{{ item.name }}' has a trailing dot — write it without one
+      (example.com, not example.com.). The role normalizes trailing dots on
+      nameservers/primary_ns but not on the zone name itself.
+    quiet: true
+  loop: "{{ bind_effective_zones }}"
+  loop_control:
+    label: "{{ item.name }}"
+
 - name: Fail if a zone's type isn't one the role models
   ansible.builtin.assert:
     that:

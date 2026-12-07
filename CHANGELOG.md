@@ -24,3 +24,5 @@
 - The SELinux `restorecon` task reports real changes only when output is produced, instead of `changed` on every run.
 - Molecule scenarios pin the lab templates and disable `prerun`/galaxy dependency resolution, matching the labnet standard, and the README's continuation lines were reflowed.
 - GeoIP database files are normalised to `root:named 0640` after `geoipupdate`, and the README documents the `fapolicyd` trust need for dnstap exporters, the GeoIP umask behaviour, and that firewalld port removal is the operator's job.
+- String-valued booleans from CLI extra-vars (e.g. `-e bind_chroot_enabled=false`) no longer select the wrong package flavor or the `named-chroot` unit: the three remaining bare truthiness checks in `defaults/main.yml` (`bind_packages`, `bind_service_name`) and `tasks/install.yml` (dnssec-utils package) now cast with `| bool`.
+- A zone declared with a trailing-dot name (`example.com.`) now fails the preflight assertions with a clear message instead of rendering `zone "example.com."` and double-dot filenames like `example.com..zone` / `example.com..ds`.

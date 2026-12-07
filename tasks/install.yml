@@ -34,7 +34,7 @@
   # dnssec-dsfromkey (used by tasks/dnssec_keys.yml to derive DS records)
   # ships in a subpackage separate from bind-utils/bind9.16-utils.
   ansible.builtin.dnf:
-    name: "{{ 'bind9.16-dnssec-utils' if bind_use_bind9_16 else 'bind-dnssec-utils' }}"
+    name: "{{ 'bind9.16-dnssec-utils' if bind_use_bind9_16 | bool else 'bind-dnssec-utils' }}"
     state: present
     allowerasing: "{{ ansible_facts['distribution_major_version'] | int == 8 }}"
   when: bind_dnssec_enable_signing | bool
