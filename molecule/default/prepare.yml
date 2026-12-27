@@ -38,20 +38,37 @@
         exit 1
       changed_when: false
 
-    # The AlmaLinux cloud templates were first booted on the LAN, so they
-    # carry a stale /etc/resolv.conf (LAN router + home search domain) that
-    # the cloud images never update (NM dns=none; cloud-init owns the
-    # file). On the lab network that means dead DNS: rewrite it from the
-    # DHCP lease.
-    - name: Point resolv.conf at the lab network's DNS from DHCP
+    # VLAN 10's gateway (.1) is not its DNS server (.2). The AlmaLinux cloud
+    # templates were first booted on the LAN, so they can carry a stale
+    # /etc/resolv.conf (NM dns=none; cloud-init owns the file). Pick the first
+    # DHCP DNS address on the default interface other than the gateway, prove
+    # it with getent, and restore the original file if no candidate resolves.
+    - name: Point resolv.conf at a verified DHCP DNS resolver
       ansible.builtin.raw: |
-        gw=$(ip -4 route | awk '/default via/ {print $3; exit}')
+        iface=$(ip -4 route show default | awk '{for (i=1; i<=NF; i++) if ($i == "dev") {print $(i+1); exit}}')
+        test -n "$iface"
+        gw=$(ip -4 route show default | awk '/default via/ {print $3; exit}')
         test -n "$gw"
-        dns=""
-        for d in $(nmcli -t -f IP4.DNS device show eth0 | cut -d: -f2); do
-          [ "$d" = "$gw" ] && dns=$d
+        resolv=/etc/resolv.conf
+        backup=$(mktemp) || exit 1
+        cp "$resolv" "$backup" || { rm -f "$backup"; exit 1; }
+        restore() {
+          cp "$backup" "$resolv"
+          rm -f "$backup"
+        }
+        trap restore 0
+        for d in $(nmcli -t -f IP4.DNS device show "$iface" | cut -d: -f2); do
+          [ -n "$d" ] || continue
+          [ "$d" = "$gw" ] && continue
+          printf 'nameserver %s\n' "$d" > "$resolv"
+          if getent hosts mirrors.almalinux.org >/dev/null 2>&1; then
+            trap - 0
+            rm -f "$backup"
+            exit 0
+          fi
         done
-        printf 'nameserver %s\n' "${dns:-$gw}" > /etc/resolv.conf
+        echo "No working non-gateway DHCP DNS resolver on $iface (gateway: $gw)" >&2
+        exit 1
       changed_when: true
 
     - name: Install Python 3.11 on EL8 hosts

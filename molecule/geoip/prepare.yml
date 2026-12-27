@@ -1,6 +1,77 @@
 ---
+# The lab guests need the shared bring-up inline, not through an import of
+# another scenario's prepare.yml: SSH wait, cloud-init settling, a verified
+# VLAN 10 resolver, EL8 Python and dnf metadata priming.
 - name: Prepare the guests (SSH, lab DNS, EL8 Python)
-  ansible.builtin.import_playbook: ../default/prepare.yml
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Wait for SSH to be up after first boot
+      ansible.builtin.wait_for_connection:
+
+    # Cloud-init owns resolv.conf and runs the templates' boot-time dnf
+    # upgrade. dnf takes its lock only after resolving, so wait before any
+    # task that resolves against the guest.
+    - name: Wait for cloud-init to finish its boot-time work
+      ansible.builtin.raw: |
+        for i in $(seq 1 120); do
+          state=$(cloud-init status 2>/dev/null | sed -n 's/^status: //p')
+          case "$state" in
+            done) exit 0 ;;
+            error) echo 'cloud-init reported an error' >&2; exit 1 ;;
+          esac
+          sleep 5
+        done
+        echo 'cloud-init still running after 10 minutes' >&2
+        exit 1
+      changed_when: false
+
+    # VLAN 10's gateway (.1) is not its DNS server (.2). Select the first DHCP
+    # DNS address on the default interface other than the gateway, prove it with
+    # getent, and restore the original file if no candidate resolves.
+    - name: Point resolv.conf at a verified DHCP DNS resolver
+      ansible.builtin.raw: |
+        iface=$(ip -4 route show default | awk '{for (i=1; i<=NF; i++) if ($i == "dev") {print $(i+1); exit}}')
+        test -n "$iface"
+        gw=$(ip -4 route show default | awk '/default via/ {print $3; exit}')
+        test -n "$gw"
+        resolv=/etc/resolv.conf
+        backup=$(mktemp) || exit 1
+        cp "$resolv" "$backup" || { rm -f "$backup"; exit 1; }
+        restore() {
+          cp "$backup" "$resolv"
+          rm -f "$backup"
+        }
+        trap restore 0
+        for d in $(nmcli -t -f IP4.DNS device show "$iface" | cut -d: -f2); do
+          [ -n "$d" ] || continue
+          [ "$d" = "$gw" ] && continue
+          printf 'nameserver %s\n' "$d" > "$resolv"
+          if getent hosts mirrors.almalinux.org >/dev/null 2>&1; then
+            trap - 0
+            rm -f "$backup"
+            exit 0
+          fi
+        done
+        echo "No working non-gateway DHCP DNS resolver on $iface (gateway: $gw)" >&2
+        exit 1
+      changed_when: true
+
+    - name: Install Python 3.11 on EL8 hosts
+      ansible.builtin.raw: >-
+        /bin/sh -c "if grep -q ' release 8' /etc/redhat-release
+        && ! rpm -q --quiet python3.11;
+        then dnf -y -q install python3.11 && echo installed; fi"
+      register: el8_python
+      changed_when: "'installed' in el8_python.stdout"
+
+    - name: Prime DNS and dnf metadata
+      ansible.builtin.raw: >-
+        /bin/sh -c "for i in 1 2 3 4 5; do
+        if getent hosts mirrors.almalinux.org && dnf -y -q makecache;
+        then exit 0; fi; sleep 10; done; exit 1"
+      changed_when: false
 
 - name: Supply a GeoIP2 database and test client addresses
   hosts: all

@@ -56,8 +56,8 @@
         that:
           - "'key \"molecule-rndc\"' in rndc_key.content | b64decode"
           - bind_rndc_key_secret in rndc_key.content | b64decode
+        fail_msg: The supplied rndc key did not replace the generated key.
         quiet: true
-      no_log: true
 
     - name: Check the rndc key is readable by named only
       ansible.builtin.stat:
@@ -104,6 +104,7 @@
           - counts['named.queries'] | int == 0    # ...but not the excluded queries
           - counts['general.general'] | int > 0   # per-category file written alongside it
         fail_msg: "Unexpected log routing: {{ counts }}"
+        quiet: true
 
     - name: Check named.log uses its own rolling settings
       ansible.builtin.command: grep -F 'named.log" versions 4 size 50m;' /etc/named/conf.d/logging.conf

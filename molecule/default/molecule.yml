@@ -40,26 +40,29 @@ driver:
     pool: ${LAB_POOL:-testlab}
     timeout: ${LAB_TIMEOUT:-300}
 
-# VMIDs come from LAB_VMID_N — default 9200-9202, chroot 9203, geoip 9204,
-# dnstap 9205 — bind's slice of the lab band map, so scenarios run side by
-# side and a plain molecule test keeps its own VMs. The lab's `mlab` runner
-# claims a free band per run (exporting LAB_VMID / LAB_VMID_0..2), which is
-# what makes several runs of one scenario possible at the same time.
+# The lab's `mlab` runner claims a free VMID band in 9400–9499 per run and
+# exports LAB_VMID_0..2; there are deliberately no inline VMID fallbacks.
+# Use MLAB_RESUME=1 for stepped actions on a claimed run.
+#
+# Run on the lab's molecule control machine:
+#   /root/labnet/mlab test -s default               # parallel-safe, recommended
+#   MLAB_RESUME=1 /root/labnet/mlab verify -s default
+#
 # Cloud-init names each VM after its instance name; playbooks and
 # inventory/group_vars/ find instances by group, not by name.
 platforms:
   - name: bind-default-ns-master
     groups: [ns_master]
     template_name: ${LAB_TEMPLATE:-template-alma10}
-    newid: ${LAB_VMID_0:-9200}
+    newid: ${LAB_VMID_0}
   - name: bind-default-ns-slave
     groups: [ns_slave]
     template_name: ${LAB_TEMPLATE:-template-alma10}
-    newid: ${LAB_VMID_1:-9201}
+    newid: ${LAB_VMID_1}
   - name: bind-default-resolver
     groups: [resolver]
     template_name: ${LAB_TEMPLATE:-template-alma10}
-    newid: ${LAB_VMID_2:-9202}
+    newid: ${LAB_VMID_2}
 
 provisioner:
   name: ansible

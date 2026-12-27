@@ -4,7 +4,8 @@
 # then converge.yml turns it on. verify.yml checks named really runs inside
 # /var/named/chroot, that the role's bind mounts are in place, and that
 # signing, query logging and dnstap all still work through them.
-#   molecule test -s chroot
+#   /root/labnet/mlab test -s chroot
+#   MLAB_RESUME=1 /root/labnet/mlab verify -s chroot
 # LAB_TEMPLATE picks the guest release, as in the default scenario.
 role_name_check: 1
 
@@ -30,15 +31,15 @@ driver:
     pool: ${LAB_POOL:-testlab}
     timeout: ${LAB_TIMEOUT:-300}
 
-# VMID 9203 (LAB_VMID) — bind's band continues 9200-9205 across scenarios
-# (see the default scenario); a plain molecule test uses the pinned VMID,
-# mlab claims a free one per run. Playbooks and inventory/group_vars/ target
-# the instance by group, not by name.
+# The lab's `mlab` runner claims a free VMID in 9400–9499 per run and exports
+# LAB_VMID; there is deliberately no inline VMID fallback. Use MLAB_RESUME=1
+# for stepped actions on a claimed run. Playbooks and inventory/group_vars/
+# target the instance by group, not by name.
 platforms:
   - name: bind-chroot-ns-chroot
     groups: [ns_chroot]
     template_name: ${LAB_TEMPLATE:-template-alma10}
-    newid: ${LAB_VMID:-9203}
+    newid: ${LAB_VMID}
 
 provisioner:
   name: ansible

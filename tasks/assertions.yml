@@ -4,6 +4,7 @@
     that:
       - bind_dns_role in ['authoritative', 'recursive']
     fail_msg: "bind_dns_role must be 'authoritative' or 'recursive', got '{{ bind_dns_role }}'"
+    quiet: true
 
 - name: Fail if named would listen on no address at all
   # Empty lists render "listen-on port 53 { };", which named accepts and then
@@ -14,6 +15,7 @@
     fail_msg: >-
       bind_listen_ipv4 and bind_listen_ipv6 are both empty, so named would start but listen on nothing.
       Give at least one address (or "any") in either list.
+    quiet: true
 
 - name: Fail if the forwarding policy is invalid or has nothing to forward to
   # The forward statement is only rendered alongside a forwarders list, so
@@ -25,6 +27,7 @@
     fail_msg: >-
       bind_forward_policy must be 'first' or 'only' (got '{{ bind_forward_policy }}'), and 'only' needs at
       least one entry in bind_forwarders — without forwarders named would resolve from the root servers.
+    quiet: true
 
 - name: Fail if recursion is enabled with a wide-open recursion or cache ACL
   # Checks both allow-recursion and allow-query-cache, whether the setting
@@ -69,6 +72,7 @@
       This should only happen if bind_use_bind9_16 was explicitly forced to false on RHEL 8 — leave it
       at its default there (it auto-enables the bind9.16 AppStream package for exactly this case), or
       set bind_dnssec_enable_signing: false and manage keys/signing manually with dnssec-keygen/dnssec-signzone.
+    quiet: true
   when: bind_dnssec_enable_signing | bool
 
 - name: Fail if bind_use_bind9_16 is set on a distro that doesn't need or ship it
@@ -79,6 +83,7 @@
       bind_use_bind9_16 is true, but this host is {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_major_version'] }}.
       bind9.16 exists only to backport BIND 9.16 to RHEL 8, whose base 'bind' package is 9.11 — RHEL 9+
       already ships BIND 9.16+ as the base 'bind' package. Leave bind_use_bind9_16 at its default (false) here.
+    quiet: true
   when: bind_use_bind9_16 | bool
 
 - name: Fail if dnstap is enabled on a BIND version that can't rotate its output
@@ -90,6 +95,7 @@
       is running BIND 9.11, whose dnstap-output has no size/versions rotation — the capture file would
       grow until the disk fills. Set bind_use_bind9_16: true to move this host to BIND 9.16, or leave
       bind_dnstap_enabled off.
+    quiet: true
   when: bind_dnstap_enabled | bool
 
 - name: Fail if the supplied rndc key isn't usable
@@ -114,6 +120,7 @@
       bind_dnssec_validate_except is set, but {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_major_version'] }}
       is running BIND 9.11, which has no validate-except option (added in BIND 9.13.3). Set
       bind_use_bind9_16: true to move this host to BIND 9.16, or set bind_dnssec_validation: no.
+    quiet: true
   when: bind_dnssec_validate_except | length > 0
 
 - name: Fail if the logging layout writes nowhere or two logs share a file
@@ -129,6 +136,7 @@
       Turn on at least one of bind_log_consolidated and bind_log_individual_files, and give
       bind_log_consolidated_file ('{{ bind_log_consolidated_file }}') a name that no category's own file
       (<category>.log) uses.
+    quiet: true
 
 - name: Fail if iso8601 logging timestamp format is used on BIND 9.11
   # print-time iso8601/iso8601-utc arrived in BIND 9.12; RHEL 8's base 9.11
@@ -160,6 +168,7 @@
     fail_msg: >-
       bind_dnstap_enabled is true but bind_dnstap_types is empty — give at least one type,
       e.g. 'client response' or 'all'.
+    quiet: true
   when: bind_dnstap_enabled | bool
 
 - name: Fail if a dnstap message type isn't one BIND recognizes
@@ -179,6 +188,7 @@
     fail_msg: >-
       bind_dnstap_export_enabled is true but bind_dnstap_enabled is false — there's no dnstap capture
       to export. Set bind_dnstap_enabled: true as well.
+    quiet: true
   when: bind_dnstap_export_enabled | bool
 
 - name: Fail if the dnstap export keeps no rotated NDJSON file
@@ -190,6 +200,7 @@
     fail_msg: >-
       bind_dnstap_ndjson_versions is {{ bind_dnstap_ndjson_versions }}; keep at least 1 rotated NDJSON file
       so Elastic Agent can finish reading it after a rotation.
+    quiet: true
   when: bind_dnstap_export_enabled | bool
 
 - name: Fail if DNS64 is enabled without recursion
@@ -197,6 +208,7 @@
     that:
       - bind_recursion_enabled | bool
     fail_msg: "bind_dns64_enabled requires bind_recursion_enabled: true — DNS64 only applies to recursive resolution."
+    quiet: true
   when: bind_dns64_enabled | bool
 
 - name: Fail if the DNS64 client list is unusable
@@ -208,6 +220,7 @@
       bind_dns64_clients_acl must name at least one ACL or address match element (it renders the dns64
       block's clients list), and bind_dns64_options must not set clients as well — named rejects a second
       clients clause. Put every DNS64 client in bind_dns64_clients_acl, as a string or a list.
+    quiet: true
   when: bind_dns64_enabled | bool
 
 # These three run before everything else that loops bind_effective_zones:

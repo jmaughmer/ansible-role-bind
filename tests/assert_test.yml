@@ -1,0 +1,216 @@
+---
+# Local negative-path tests for tasks/assertions.yml. No packages, services or
+# files are changed; simulated facts satisfy the platform checks. Each block
+# expects a named assertion to fail, so an unrelated error does not pass it.
+# Run with: ansible-playbook tests/assert_test.yml -i localhost,
+- name: Test bind_dns role assertions locally
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_facts:
+      os_family: RedHat
+      distribution: AlmaLinux
+      distribution_major_version: "9"
+      distribution_version: "9.5"
+      fqdn: bind.example.test
+      hostname: bind
+  tasks:
+    - name: Accept a valid default configuration
+      ansible.builtin.include_role:
+        name: "{{ playbook_dir | dirname }}"
+        tasks_from: assertions.yml
+
+    - name: Reject a directly open recursion ACL
+      block:
+        - name: Run assertions with an open recursion ACL
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir | dirname }}"
+            tasks_from: assertions.yml
+          vars:
+            bind_dns_role: recursive
+            bind_acls:
+              recursion_clients: [any]
+        - name: Fail when the open recursion ACL passes
+          ansible.builtin.fail:
+            msg: "UNEXPECTED_PASS: open recursion ACL"
+      rescue:
+        - name: Check the open recursion ACL assertion failed
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - ansible_failed_task.name == 'Fail if recursion is enabled with a wide-open recursion or cache ACL'
+            quiet: true
+
+    - name: Reject a nested open recursion ACL
+      block:
+        - name: Run assertions with a nested open ACL
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir | dirname }}"
+            tasks_from: assertions.yml
+          vars:
+            bind_dns_role: recursive
+            bind_acls:
+              recursion_clients: [trusted]
+              trusted: [any]
+        - name: Fail when the nested open ACL passes
+          ansible.builtin.fail:
+            msg: "UNEXPECTED_PASS: nested open recursion ACL"
+      rescue:
+        - name: Check the nested open ACL assertion failed
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - ansible_failed_task.name == 'Fail if recursion is enabled with a wide-open recursion or cache ACL'
+            quiet: true
+
+    - name: Reject an invalid zone type
+      block:
+        - name: Run assertions with an unsupported zone type
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir | dirname }}"
+            tasks_from: assertions.yml
+          vars:
+            bind_zones:
+              - name: bad.test
+                type: hint
+        - name: Fail when the invalid zone type passes
+          ansible.builtin.fail:
+            msg: "UNEXPECTED_PASS: invalid zone type"
+      rescue:
+        - name: Check the zone-type assertion failed
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - ansible_failed_task.name == "Fail if a zone's type isn't one the role models"
+            quiet: true
+
+    - name: Reject a slave zone without masters
+      block:
+        - name: Run assertions with a masterless slave zone
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir | dirname }}"
+            tasks_from: assertions.yml
+          vars:
+            bind_zones:
+              - name: slave.test
+                type: slave
+        - name: Fail when the missing masters pass
+          ansible.builtin.fail:
+            msg: "UNEXPECTED_PASS: missing slave masters"
+      rescue:
+        - name: Check the slave-masters assertion failed
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - ansible_failed_task.name == 'Fail if a slave zone is missing masters'
+            quiet: true
+
+    - name: Reject dnstap on EL8's base BIND 9.11
+      block:
+        - name: Run assertions with dnstap on an unsupported BIND flavor
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir | dirname }}"
+            tasks_from: assertions.yml
+          vars:
+            ansible_facts:
+              os_family: RedHat
+              distribution: AlmaLinux
+              distribution_major_version: "8"
+              distribution_version: "8.10"
+            bind_use_bind9_16: false
+            bind_dnstap_enabled: true
+        - name: Fail when the unsupported BIND flavor passes
+          ansible.builtin.fail:
+            msg: "UNEXPECTED_PASS: unsupported BIND flavor"
+      rescue:
+        - name: Check the BIND-rotation assertion failed
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - ansible_failed_task.name == "Fail if dnstap is enabled on a BIND version that can't rotate its output"
+            quiet: true
+
+    - name: Reject a forward zone while recursion is off
+      block:
+        - name: Run assertions with a forward zone on an authoritative host
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir | dirname }}"
+            tasks_from: assertions.yml
+          vars:
+            bind_zones:
+              - name: forwarded.test
+                type: forward
+                forwarders: [192.0.2.53]
+        - name: Fail when the forward zone without recursion passes
+          ansible.builtin.fail:
+            msg: "UNEXPECTED_PASS: forward zone without recursion"
+      rescue:
+        - name: Check the forward-zone assertion failed
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - ansible_failed_task.name == "Fail if a forward zone can't forward"
+            quiet: true
+
+    - name: Reject DNS64 without recursion
+      block:
+        - name: Run assertions with DNS64 on an authoritative host
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir | dirname }}"
+            tasks_from: assertions.yml
+          vars:
+            bind_dns64_enabled: true
+        - name: Fail when DNS64 without recursion passes
+          ansible.builtin.fail:
+            msg: "UNEXPECTED_PASS: DNS64 without recursion"
+      rescue:
+        - name: Check the DNS64 assertion failed
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - ansible_failed_task.name == 'Fail if DNS64 is enabled without recursion'
+            quiet: true
+
+    - name: Reject a logging exclusion outside the category list
+      block:
+        - name: Run assertions with an unknown excluded log category
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir | dirname }}"
+            tasks_from: assertions.yml
+          vars:
+            bind_log_consolidated: true
+            bind_log_consolidated_exclude: [not-a-category]
+        - name: Fail when the unknown log category passes
+          ansible.builtin.fail:
+            msg: "UNEXPECTED_PASS: unknown log category"
+      rescue:
+        - name: Check the log-category assertion failed
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - ansible_failed_task.name == "Fail if a category kept out of the consolidated log isn't logged at all"
+            quiet: true
+
+    - name: Reject geoipupdate without credentials
+      block:
+        - name: Run assertions with geoipupdate enabled but no credentials
+          ansible.builtin.include_role:
+            name: "{{ playbook_dir | dirname }}"
+            tasks_from: assertions.yml
+          vars:
+            bind_geoip_enabled: true
+            bind_geoipupdate_install: true
+            bind_geoipupdate_run_now: true
+            bind_geoipupdate_account_id: ""
+            bind_geoipupdate_license_key: ""
+        - name: Fail when missing credentials pass
+          ansible.builtin.fail:
+            msg: "UNEXPECTED_PASS: missing geoipupdate credentials"
+      rescue:
+        - name: Check the geoipupdate-credentials assertion failed
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.action == 'ansible.builtin.assert'
+              - ansible_failed_task.name == 'Fail if geoipupdate_run_now is enabled without MaxMind credentials'
+            quiet: true

@@ -13,7 +13,8 @@
 #      the capture and already-exported JSON stay;
 #   4. on EL8, checks enabling dnstap on base BIND 9.11 fails with its
 #      explanation.
-#   molecule test -s dnstap
+#   /root/labnet/mlab test -s dnstap
+#   MLAB_RESUME=1 /root/labnet/mlab verify -s dnstap
 # LAB_TEMPLATE picks the guest release, as in the default scenario.
 # The shared prepare runs through this scenario's prepare.yml.
 role_name_check: 1
@@ -40,15 +41,15 @@ driver:
     pool: ${LAB_POOL:-testlab}
     timeout: ${LAB_TIMEOUT:-300}
 
-# VMID 9205 (LAB_VMID) — bind's band continues 9200-9205 across scenarios
-# (see the default scenario); a plain molecule test uses the pinned VMID,
-# mlab claims a free one per run. Playbooks and inventory/group_vars/ target
-# the instance by group, not by name.
+# The lab's `mlab` runner claims a free VMID in 9400–9499 per run and exports
+# LAB_VMID; there is deliberately no inline VMID fallback. Use MLAB_RESUME=1
+# for stepped actions on a claimed run. Playbooks and inventory/group_vars/
+# target the instance by group, not by name.
 platforms:
   - name: bind-dnstap-ns-dnstap
     groups: [ns_dnstap]
     template_name: ${LAB_TEMPLATE:-template-alma10}
-    newid: ${LAB_VMID:-9205}
+    newid: ${LAB_VMID}
 
 provisioner:
   name: ansible

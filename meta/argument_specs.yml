@@ -126,6 +126,13 @@ argument_specs:
       bind_acls:
         description: ACL definitions — name to list of match elements (bare, no trailing semicolon).
         type: dict
+        default:
+          trusted:
+            - 127.0.0.1
+            - "::1"
+          transfer_hosts: []
+          recursion_clients: []
+          dns64_clients: []
       bind_allow_transfer_acl:
         description: Default allow-transfer ACL name for master zones (overridable per zone).
         type: str
@@ -275,6 +282,25 @@ argument_specs:
         description: Categories the logging layout channels are generated for.
         type: list
         elements: str
+        default:
+          - default
+          - general
+          - database
+          - security
+          - config
+          - resolver
+          - xfer-in
+          - xfer-out
+          - notify
+          - client
+          - unmatched
+          - queries
+          - network
+          - update
+          - dispatch
+          - dnssec
+          - lame-servers
+          - query-errors
       bind_log_severity:
         description: Severity per log channel ("dynamic" tracks named -d level).
         type: str
@@ -301,6 +327,9 @@ argument_specs:
       bind_dnstap_types:
         description: dnstap message types to capture — list, or one type as a string (e.g. "all").
         type: raw
+        default:
+          - auth response
+          - client response
       bind_dnstap_file:
         description: dnstap capture file name, written into bind_log_dir.
         type: str

@@ -5,7 +5,8 @@
 # database (fixed, documented test networks — no MaxMind account needed)
 # and gives the guest one address from a GB test network and one from an
 # SE one; verify.yml then tries AXFR from each.
-#   molecule test -s geoip
+#   /root/labnet/mlab test -s geoip
+#   MLAB_RESUME=1 /root/labnet/mlab verify -s geoip
 # LAB_TEMPLATE picks the guest release, as in the default scenario.
 # geoipupdate itself isn't exercised: it needs real MaxMind credentials.
 role_name_check: 1
@@ -32,15 +33,15 @@ driver:
     pool: ${LAB_POOL:-testlab}
     timeout: ${LAB_TIMEOUT:-300}
 
-# VMID 9204 (LAB_VMID) — bind's band continues 9200-9205 across scenarios
-# (see the default scenario); a plain molecule test uses the pinned VMID,
-# mlab claims a free one per run. Playbooks and inventory/group_vars/ target
-# the instance by group, not by name.
+# The lab's `mlab` runner claims a free VMID in 9400–9499 per run and exports
+# LAB_VMID; there is deliberately no inline VMID fallback. Use MLAB_RESUME=1
+# for stepped actions on a claimed run. Playbooks and inventory/group_vars/
+# target the instance by group, not by name.
 platforms:
   - name: bind-geoip-ns-geoip
     groups: [ns_geoip]
     template_name: ${LAB_TEMPLATE:-template-alma10}
-    newid: ${LAB_VMID:-9204}
+    newid: ${LAB_VMID}
 
 provisioner:
   name: ansible

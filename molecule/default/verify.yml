@@ -29,6 +29,7 @@
         that:
           - named_version.stdout is search('^BIND ' ~ (expected | regex_escape) ~ '\.')
         fail_msg: "Expected BIND {{ expected }} on {{ inventory_hostname }}, got: {{ named_version.stdout }}"
+        quiet: true
       when: ansible_facts['distribution_major_version'] | int == 8
 
     # named opens every channel's file when it loads the config.
@@ -57,6 +58,7 @@
           - "'disable-algorithms \".\"' in effective_conf.stdout"
           - disabled | reject('in', effective_conf.stdout) | list | length == 0
         fail_msg: "Policy disables {{ disabled }}; effective config: {{ effective_conf.stdout_lines | select('search', 'disable|^\\s+[A-Z0-9-]+;$') | list }}"
+        quiet: true
 
 - name: Verify the primary
   hosts: ns_master
@@ -103,6 +105,7 @@
           - "'; verify.yml checks these still resolve below the headings.' in example_lines"
           - "'; Customer web front end' in customer_lines"   # from zones.d via bind_zones_vars_dir
         fail_msg: "example.test: {{ example_lines }} / customer.test: {{ customer_lines }}"
+        quiet: true
 
     - name: Wait for example.test to be signed
       ansible.builtin.command: dig +dnssec +norec @127.0.0.1 example.test SOA
@@ -133,6 +136,7 @@
         that:
           - (ds_file.content | b64decode) is search('^example\.test\.\s+IN\s+DS\s', multiline=True)
         fail_msg: "Unexpected DS file content: {{ ds_file.content | b64decode }}"
+        quiet: true
 
 - name: Verify the secondary
   hosts: ns_slave
@@ -242,3 +246,4 @@
         that:
           - "'10.153.53.20' in dnstap_answers"
         fail_msg: "No exported answer for www.example.test A; answers seen: {{ dnstap_answers }}"
+        quiet: true

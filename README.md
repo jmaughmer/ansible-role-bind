@@ -27,7 +27,7 @@ forwarders) applies to both and is controlled independently.
   SELinux modules this role uses need Python SELinux bindings, which RHEL 8
   ships for its 3.6 platform Python. The Molecule tests install Python 3.11
   on EL8 guests this way, and the lab runs SELinux enforcing, so
-  `LAB_TEMPLATE=template-alma8 molecule test` covers that combination.
+  `LAB_TEMPLATE=template-alma8 /root/labnet/mlab test -s default` covers that combination.
 - For DNSSEC signing (`bind_dnssec_enable_signing: true`): BIND 9.16+.
   RHEL 9+'s base `bind` package already is; on RHEL 8 (base `bind` is 9.11)
   the role automatically switches to the `bind9.16` AppStream package
@@ -1068,62 +1068,48 @@ Everything lab-specific is environment variables: `LAB_PROXMOX_SECRETS`
 `LAB_NODE` (default `galactica`), `LAB_SSH_USER` and `LAB_SSH_KEY` (the SSH
 account the playbooks become from), `LAB_TEMPLATE` for the guest release —
 `template-alma8`, `template-alma9` or `template-alma10` (default) — plus
-`LAB_POOL` (default `testlab`), `LAB_FULL` (default `true`: full clones rather
-than linked clones of the template) and `LAB_TIMEOUT` (seconds to wait for a
-guest, default `300`):
+`LAB_POOL` (default `testlab`), `LAB_STORAGE` (default `galactica-fast`),
+`LAB_FULL` (default `true`: full clones rather than linked clones of the
+template) and `LAB_TIMEOUT` (seconds to wait for a guest, default `300`):
 
 ```bash
 pip install -r molecule/requirements.txt
 ```
 
 ```bash
-molecule test
+/root/labnet/mlab test -s default
+LAB_TEMPLATE=template-alma9 /root/labnet/mlab test -s default
+LAB_TEMPLATE=template-alma8 /root/labnet/mlab test -s default
+/root/labnet/mlab test -s chroot
+/root/labnet/mlab test -s geoip
+/root/labnet/mlab test -s dnstap
 ```
 
-```bash
-LAB_TEMPLATE=template-alma9 molecule test
-```
-
-```bash
-LAB_TEMPLATE=template-alma8 molecule test
-```
-
-```bash
-molecule test -s chroot
-```
-
-```bash
-molecule test -s geoip
-```
-
-```bash
-molecule test -s dnstap
-```
-
-VM names carry the scenario (`bind-default-ns-master`), and VMIDs come from
-`LAB_VMID` / `LAB_VMID_0..2` and split per scenario — default 9200-9202,
-chroot 9203, geoip 9204, dnstap 9205 —
-so scenarios can run side by side on one lab. Cloud-init names each guest
-after its instance, and the playbooks and `inventory/group_vars/` find
-instances by group rather than by name.
-Every scenario at once, as separate Molecule runs (Molecule's own
-`--workers` only works for collections, not roles) — safe because each
-scenario owns its own VMIDs:
-
-```bash
-for s in default chroot geoip dnstap; do molecule test -s $s > molecule-$s.log 2>&1 & done; wait
-```
-
-A scenario's VMIDs are its pinned defaults, so a plain `molecule test -s …`
-of one scenario is one run at a time on a PVE host; to check another guest
-release, set `LAB_TEMPLATE` and re-run once the previous run's `destroy` has
-removed its clones. For several runs of the same scenario at once, use the
-lab's `mlab` wrapper, which claims a free VMID band (and an isolated
-ephemeral directory) per run:
+Raw `molecule test/converge/verify/destroy` commands are prohibited. Run
+everything through the lab's `/root/labnet/mlab` wrapper on the control
+machine. It claims a free VMID band in `9400–9499` and an isolated ephemeral
+directory per run, exports `LAB_VMID` / `LAB_VMID_0..2`, and makes parallel
+runs safe. The scenarios have no inline VMID fallbacks. Use `MLAB_RESUME=1`
+for stepped actions on a claimed run:
 
 ```bash
 /root/labnet/mlab test -s default               # parallel-safe run on the control machine
+MLAB_RESUME=1 /root/labnet/mlab verify -s default
+MLAB_RESUME=1 /root/labnet/mlab destroy -s default
 ```
+
+Cloud-init names each guest after its instance, and the playbooks and
+`inventory/group_vars/` find instances by group rather than by name. Every
+scenario can run at once, as separate `mlab` runs (Molecule's own `--workers`
+only works for collections, not roles) — safe because each run claims its own
+VMIDs:
+
+```bash
+for s in default chroot geoip dnstap; do /root/labnet/mlab test -s $s > molecule-$s.log 2>&1 & done; wait
+```
+
+To check another guest release, set `LAB_TEMPLATE` and re-run once the
+previous run's `destroy` has removed its clones.
 
 On AlmaLinux 8, the primary's DNSSEC signing and the resolver's dnstap both
 switch those hosts to `bind9.16`, while the secondary stays on the base
@@ -1132,8 +1118,10 @@ checks each host ends up on the expected one. AlmaLinux 8's only Python is
 3.6, which ansible-core 2.17+ can't manage, so
 [`prepare.yml`](molecule/default/prepare.yml) installs Python 3.11 on EL8
 guests first (see **Requirements**). While working on
-the tests, `molecule converge` and `molecule verify` run those stages
-without destroying the guests; `molecule destroy` removes the clones.
+the tests, `MLAB_RESUME=1 /root/labnet/mlab converge -s default` and
+`MLAB_RESUME=1 /root/labnet/mlab verify -s default` run those stages without
+destroying the guests; `MLAB_RESUME=1 /root/labnet/mlab destroy -s default`
+removes the clones.
 
 ### Not covered by the scenario
 
